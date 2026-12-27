@@ -1,0 +1,22 @@
+flowchart LR
+  client["API client"]
+  ui["Dashboard (React)"]
+
+  subgraph docker["Docker Compose"]
+    api["<b>api</b><br/>HTTP, dashboard,<br/>mock webhook receiver"]
+    worker["<b>worker</b><br/>settles transfers,<br/>saves and pays batches"]
+    sender["<b>webhooks</b><br/>signs, sends, retries"]
+    pg[("<b>PostgreSQL</b><br/>balances, payments<br/>and the queues")]
+    redis[("<b>Redis</b><br/>cache only")]
+    files[/"Uploaded CSVs<br/>(shared volume)"/]
+  end
+
+  client --> api
+  ui --> api
+  api -->|"save payment, reply 202"| pg
+  api -->|"stream upload"| files
+  api <-->|"analytics cache"| redis
+  files -->|"read in chunks"| worker
+  worker <-->|"take up to 1,000 waiting rows,<br/>move money, add events: one commit"| pg
+  pg -->|"due events"| sender
+  sender -->|"signed POST"| api

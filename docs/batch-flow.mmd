@@ -1,0 +1,21 @@
+sequenceDiagram
+  participant C as Client
+  participant A as api
+  participant P as PostgreSQL
+  participant W as worker
+  participant H as webhooks
+  participant T as Tenant endpoint
+
+  C->>A: POST /tenants/1/payout-batches
+  A->>P: save batch (SAVING)
+  A-->>C: 202 with batch id
+  loop each chunk of about 1,000 rows
+    W->>P: save payouts (CREATED), bad rows, events and position
+  end
+  Note over W,P: whole file saved: batch is PAYING
+  loop each 1,000 payouts
+    W->>P: move money, take 1% fee, mark SETTLED or FAILED, add events
+  end
+  H->>P: take due events
+  H->>T: signed webhook
+  T-->>H: 200, or retry up to 3 attempts
